@@ -175,6 +175,7 @@ let pendingFieldPhoto = null;
 let activeVideoStream = null;
 let barcodeTimer = null;
 let lastScanNoMatch = null; // scanned part text that had no catalog match
+let lastScanRawText = ''; // full OCR/barcode text from that scan, for spec prefill
 
 function openNavDrawer() { document.getElementById('navDrawerOverlay').classList.remove('hidden'); }
 function closeNavDrawer() { document.getElementById('navDrawerOverlay').classList.add('hidden'); }
@@ -279,7 +280,7 @@ function setCategoryChip(cat) {
 }
 
 function clearLookupSearch() {
-  lastScanNoMatch = null;
+  lastScanNoMatch = null; lastScanRawText = '';
   document.getElementById('lookupSearchInput').value = '';
   document.getElementById('lookupClearBtn').classList.add('hidden');
   renderLookupCards();
@@ -686,40 +687,119 @@ function downloadFullCatalog(format) {
   }
 }
 
-function openAddPartModal(prefillPart) {
+function openAddPartModal(prefillPart, rawText) {
+  const form = document.querySelector('#addPartModal form');
+  if (form) form.reset(); // never carry stale values from a previous open
+  setAddPartHint('');
   document.getElementById('addPartModal').classList.remove('hidden');
-  if (prefillPart) prefillAddPartForm(prefillPart);
+  if (prefillPart) prefillAddPartForm(prefillPart, rawText);
 }
 
 function addPartFromSearch() {
   const q = (lastScanNoMatch || document.getElementById('lookupSearchInput').value || '').trim();
-  openAddPartModal(q || null);
+  openAddPartModal(q || null, lastScanNoMatch ? lastScanRawText : '');
+}
+
+function setAddPartHint(msg) {
+  let hint = document.getElementById('addPartHint');
+  if (!hint) {
+    const form = document.querySelector('#addPartModal form');
+    if (!form) return;
+    hint = document.createElement('p');
+    hint.id = 'addPartHint';
+    hint.className = 'text-[11px] leading-snug text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2';
+    const btn = form.querySelector('button[type="submit"]');
+    form.insertBefore(hint, btn);
+  }
+  hint.textContent = msg || '';
+  hint.classList.toggle('hidden', !msg);
+}
+
+// Parse specs actually printed on a label (full OCR / barcode text).
+// Only returns what is found — never invents values.
+function parseSpecsFromLabelText(rawText) {
+  const out = {};
+  if (!rawText) return out;
+  const t = String(rawText).toUpperCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ');
+  // Wavelength range, e.g. 1295-1310NM, 1271~1331
+  let m = t.match(/\b(12\d{2}|13\d{2})\s*[-~]\s*(12\d{2}|13\d{2})\s*(NM)?\b/);
+  if (m) out.wave = `${m[1]}~${m[2]}`;
+  if (!out.wave) {
+    m = t.match(/\b(850|1270|1271|1290|1291|1310|1311|1330|1331|1351|1490|1550|1577)\s*NM\b/)
+      || t.match(/(?:^|[\s:;,\/])(850|1270|1290|1310|1330|1490|1550|1577)(?=$|[\s:;,\/])/);
+    if (m) out.wave = m[1];
+  }
+  // Reach, e.g. 10KM, 40 KM, 300M, 2km
+  m = t.match(/\b(\d+(?:\.\d+)?)\s*(KM|M)\b/);
+  if (m) out.reach = m[2] === 'KM' ? `${m[1]}km` : `${m[1]}m`;
+  // Data rate
+  m = t.match(/\b(100|40|25|10|1)\s*G(?:BPS|BIT|E)?\b/);
+  if (m) out.rate = `${m[1]}G`;
+  // Connector
+  m = t.match(/\b(2\s*X\s*LC|MPO\/MTP|MPO|MTP|RJ45|LC|SC)\b/);
+  if (m) out.conn = m[1].replace(/\s+/g, '').replace('2XLC', '2xLC');
+  // TX / RX power if printed, e.g. TX -4.3~+4.5 DBM, RX -10.6
+  m = t.match(/\bTX\b[^0-9+\-]{0,6}([+-]?\d+(?:\.\d+)?)\s*[~-]\s*([+-]?\d+(?:\.\d+)?)/);
+  if (m) out.tx = `${m[1]}~${m[2].startsWith('+') || m[2].startsWith('-') ? m[2] : '+' + m[2]}`;
+  m = t.match(/\bRX\b[^0-9+\-]{0,6}([+-]?\d+(?:\.\d+)?)/);
+  if (m) out.rx = m[1];
+  return out;
 }
 
 // Prefill the + Part form from a scanned/searched part number, guessing
 // category/rate/wavelength/reach from common naming (LR/SR/ER/ZR/LR4...).
 // Guesses are only starting points — the user checks before saving.
-function prefillAddPartForm(partText) {
+function prefillAddPartForm(partText, rawText) {
   const form = document.querySelector('#addPartModal form');
   if (!form) return;
   const part = String(partText).trim().toUpperCase();
   const set = (name, val) => { const el = form.elements[name]; if (el && val) el.value = val; };
   set('part', part);
-  let mainType = '', subType = '', rate = '', wave = '', reach = '';
+  let mainType = '', subType = '', rate = '', wave = '', reach = '', conn = '';
   if (part.includes('QSFP28')) { mainType = 'QSFP28/QSFP+'; subType = '100G QSFP28'; rate = '100G'; }
   else if (part.includes('QSFP')) { mainType = 'QSFP28/QSFP+'; subType = '40G QSFP+'; rate = '40G'; }
   else if (part.includes('SFP28')) { mainType = 'SFP28'; subType = '25G SFP28'; rate = '25G'; }
   else if (part.includes('SFP+')) { mainType = 'SFP+'; subType = '10G SFP+'; rate = '10G'; }
   else if (part.includes('XFP')) { mainType = 'XFP'; subType = '10G XFP'; rate = '10G'; }
   else if (part.includes('SFP')) { mainType = 'SFP'; subType = '1G SFP'; rate = '1G'; }
-  if (/LR4/.test(part)) { wave = '1295~1310'; reach = '10km'; }
-  else if (/ER4/.test(part)) { wave = '1295~1310'; reach = '40km'; }
-  else if (/(^|-)ZR/.test(part)) { wave = '1550'; reach = '80km'; }
-  else if (/(^|-)ER/.test(part)) { wave = '1550'; reach = '40km'; }
-  else if (/(^|-)LR/.test(part)) { wave = '1310'; reach = '10km'; }
-  else if (/(^|-)SR/.test(part)) { wave = '850'; reach = '300m'; }
+  // Rate token in the part number itself, e.g. QSFP28-100G, SFP-10G
+  const rateTok = part.match(/(?:^|[-_])(100|40|25|10|1)G(?:[-_]|$)/);
+  if (rateTok) rate = `${rateTok[1]}G`;
+  // Type suffix inference (confident standards only)
+  if (/CWDM4/.test(part)) { wave = '1271~1331'; reach = '2km'; conn = '2xLC'; }
+  else if (/FR4/.test(part)) { wave = '1271~1331'; reach = '2km'; conn = '2xLC'; }
+  else if (/LR4/.test(part)) { wave = '1295~1310'; reach = '10km'; conn = mainType.startsWith('QSFP') ? '2xLC' : 'LC'; }
+  else if (/ER4/.test(part)) { wave = '1295~1310'; reach = '40km'; conn = mainType.startsWith('QSFP') ? '2xLC' : 'LC'; }
+  else if (/SR4/.test(part)) { wave = '850'; reach = part.includes('QSFP28') ? '100m' : '300m'; conn = 'MPO'; }
+  else if (/(^|[-_])ZR/.test(part)) { wave = '1550'; reach = '80km'; }
+  else if (/(^|[-_])ER/.test(part)) { wave = '1550'; reach = '40km'; }
+  else if (/(^|[-_])LR/.test(part)) { wave = '1310'; reach = '10km'; }
+  else if (/(^|[-_])IR/.test(part)) { wave = '1310'; reach = '2km'; }
+  else if (/(^|[-_])LH/.test(part)) { wave = '1310'; reach = '20km'; }
+  else if (/(^|[-_])SR/.test(part)) { wave = '850'; reach = '300m'; }
+  else if (/(^|[-_])BX/.test(part)) { wave = '1490/1310'; }
+  // Reach token in part number, e.g. -10K, -40K, -80K, -300M (overrides suffix guess)
+  const reachTok = part.match(/(?:^|[-_])(\d+(?:\.\d+)?)(KM|K|M)(?:[-_]|$)/);
+  if (reachTok) reach = reachTok[2] === 'M' ? `${reachTok[1]}m` : `${reachTok[1]}km`;
+  // Specs actually printed on the label win over naming guesses.
+  const label = parseSpecsFromLabelText(rawText || '');
+  if (label.wave) wave = label.wave;
+  if (label.reach) reach = label.reach;
+  if (label.rate) rate = label.rate;
+  if (label.conn) conn = label.conn;
   set('mainType', mainType); set('subType', subType); set('rate', rate);
-  set('wave', wave); set('reach', reach);
+  set('wave', wave); set('reach', reach); set('conn', conn);
+  // TX/RX only from the label — blank is better than a wrong default.
+  set('tx', label.tx || ''); set('rx', label.rx || '');
+  if (form.elements['tx'] && !label.tx) form.elements['tx'].value = '';
+  if (form.elements['rx'] && !label.rx) form.elements['rx'].value = '';
+  // Explain genuinely-unknown fields instead of leaving silent blanks.
+  const missing = [];
+  if (!wave) missing.push('wavelength');
+  if (!reach) missing.push('reach');
+  setAddPartHint(missing.length
+    ? `Not found on the label: ${missing.join(' and ')}. Please fill from the datasheet — a bare part number like ${part} does not say it.`
+    : '');
   const partInput = form.elements['part'];
   if (partInput) partInput.focus();
 }
@@ -739,7 +819,7 @@ function saveNewCustomPart(e) {
   safeWriteStorage('optispec_v4_custom', customParts);
   catalog = [...customParts, ...BASE_TRANSCEIVERS];
   syncSelectDropdowns(); updateHeaderAndNavCounts(); e.target.reset(); closeAddPartModal();
-  lastScanNoMatch = null;
+  lastScanNoMatch = null; lastScanRawText = '';
   switchMainTab('Lookup'); setCategoryChip('ALL');
   document.getElementById('lookupSearchInput').value = item.part;
   document.getElementById('lookupClearBtn').classList.remove('hidden');
@@ -888,7 +968,7 @@ async function startLiveBarcodeCamera() {
         const rawCode = await decodeFrameWithUniversalEngines(video, video.videoWidth || 640, video.videoHeight || 480);
         if (rawCode) {
           const matchedPart = extractPartNumberFromRawText(rawCode);
-          if (matchedPart) { closeScannerModal(); triggerQuickScanTest(matchedPart); }
+          if (matchedPart) { closeScannerModal(); triggerQuickScanTest(matchedPart, rawCode); }
           else hint.textContent = 'Code read, but no part number in it. Try the label photo scan.';
         }
       } finally {
@@ -925,16 +1005,17 @@ async function handlePhotoBarcodeScan(e) {
     const decodedBarcode = await decodeFrameWithUniversalEngines(canvas, w, h);
     if (decodedBarcode) {
       const barcodePart = extractPartNumberFromRawText(decodedBarcode);
-      if (barcodePart) { closeScannerModal(); triggerQuickScanTest(barcodePart); return; }
+      if (barcodePart) { closeScannerModal(); triggerQuickScanTest(barcodePart, decodedBarcode); return; }
       // Barcode held only a serial/date — fall through to OCR label reading.
     }
     if (window.Tesseract && typeof Tesseract.recognize === 'function') {
       const ocrRes = await Tesseract.recognize(canvas, 'eng');
-      const ocrMatch = extractPartNumberFromRawText(ocrRes && ocrRes.data ? ocrRes.data.text : '');
-      if (ocrMatch) { closeScannerModal(); triggerQuickScanTest(ocrMatch); return; }
+      const ocrText = ocrRes && ocrRes.data ? ocrRes.data.text : '';
+      const ocrMatch = extractPartNumberFromRawText(ocrText);
+      if (ocrMatch) { closeScannerModal(); triggerQuickScanTest(ocrMatch, [decodedBarcode, ocrText].filter(Boolean).join('\n')); return; }
     }
     const fileMatch = extractPartNumberFromRawText(file.name.replace(/\.[^/.]+$/, '').toUpperCase());
-    if (fileMatch) { closeScannerModal(); triggerQuickScanTest(fileMatch); }
+    if (fileMatch) { closeScannerModal(); triggerQuickScanTest(fileMatch, file.name); }
     else { hint.textContent = 'No readable Part Number found in photo. Ensure clear lighting & retry.'; showAppToast('Could not read sticker — try closer photo'); }
   } catch (err) {
     hint.textContent = 'Photo scan error. Please retry with a clearer photo.';
@@ -944,10 +1025,11 @@ async function handlePhotoBarcodeScan(e) {
   }
 }
 
-function triggerQuickScanTest(partCode) {
+function triggerQuickScanTest(partCode, rawText) {
   closeScannerModal(); switchMainTab('Lookup');
   const exact = catalog.find(m => m.part.toLowerCase() === partCode.toLowerCase());
   lastScanNoMatch = exact ? null : partCode;
+  lastScanRawText = exact ? '' : (rawText || partCode);
   const inp = document.getElementById('lookupSearchInput');
   inp.value = partCode;
   document.getElementById('lookupClearBtn').classList.remove('hidden');
@@ -1013,7 +1095,7 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('lookupSearchInput').addEventListener('input', (e) => {
-    if (!lastScanNoMatch || e.target.value.trim().toUpperCase() !== lastScanNoMatch.toUpperCase()) lastScanNoMatch = null;
+    if (!lastScanNoMatch || e.target.value.trim().toUpperCase() !== lastScanNoMatch.toUpperCase()) { lastScanNoMatch = null; lastScanRawText = ''; }
     renderLookupCards();
   });
   updateHeaderAndNavCounts();
