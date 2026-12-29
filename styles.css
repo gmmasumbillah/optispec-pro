@@ -1,0 +1,51 @@
+/* OptiSpec Pro v4 NOC — custom styles (Tailwind utilities come from the CDN) */
+body {
+  background-color: #050811;
+  color: #f8fafc;
+  -webkit-tap-highlight-color: transparent;
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-slide-up {
+  animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes scanLaser {
+  0%, 100% { top: 14%; }
+  50% { top: 84%; }
+}
+.scan-laser {
+  animation: scanLaser 1.8s ease-in-out infinite;
+}
+@keyframes slideRight {
+  from { transform: translateX(-100%); opacity: 0.5; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-slide-right {
+  animation: slideRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@media print {
+  body { background: #ffffff !important; color: #0f172a !important; }
+  #appShell {
+    max-width: 100% !important;
+    height: auto !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+  header, nav, .no-print, #pinnedLookupHeader, #navDrawerOverlay,
+  #datasheetModal, #scannerModal, #addPartModal, #appToast { display: none !important; }
+  #mainViewport { overflow: visible !important; padding: 0 !important; }
+  #tabFieldLog { display: block !important; }
+  .print-report-header { display: block !important; }
+  .log-card { background: #f8fafc !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }
+  .log-card * { background: transparent !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+  .log-card img { max-height: 180px; }
+}

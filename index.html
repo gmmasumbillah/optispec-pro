@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>OptiSpec Pro v4 NOC — Optical Transceiver & NOC Field Suite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    // Configure Tailwind CSS with custom NOC palette and monospace/sans font families
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            noc: {
+              950: '#060a14',
+              900: '#0b1120',
+              800: '#111827',
+              750: '#162033',
+              700: '#1e293b',
+              cyan: '#0ea5e9',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen flex items-center justify-center sm:py-3 font-sans antialiased">
+
+  <!-- Mobile-First App Shell -->
+  <div id="appShell" class="relative w-full max-w-[540px] h-[100dvh] sm:h-[880px] bg-noc-900 sm:rounded-[32px] sm:border-[5px] sm:border-slate-800 sm:shadow-2xl flex flex-col overflow-hidden">
+
+    <!-- Top Navigation Header (Solid #0b1120) -->
+    <header class="bg-[#0b1120] border-b border-slate-800 px-3.5 pt-3.5 pb-3 shrink-0 z-30">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- Top-Left Hamburger Drawer Trigger Button -->
+          <button onclick="openNavDrawer()" aria-label="Open Navigation Menu" class="relative w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700/90 flex items-center justify-center text-slate-200 hover:text-sky-400 shrink-0 transition shadow-sm">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h11" />
+            </svg>
+            <span id="drawerTriggerDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-sky-400 ring-2 ring-noc-900"></span>
+          </button>
+
+          <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0 shadow-inner">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <h1 class="text-base font-extrabold tracking-tight text-white leading-none">OptiSpec <span class="text-sky-400">Pro</span></h1>
+              <span id="activeSectionHeaderTag" class="text-[10px] font-mono font-extrabold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/40 px-1.5 py-0.5 rounded-md">Lookup</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1 truncate">
+              <span id="liveModelCount" class="text-sky-400 font-mono font-bold">127</span> Models • <span class="text-emerald-400 font-semibold">v4 NOC</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Header Action Buttons: Scan & + Part -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openScannerModal()" class="px-2.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1 transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10" />
+            </svg>
+            <span>Scan</span>
+          </button>
+          <button onclick="openAddPartModal()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-400 border border-slate-700 font-bold text-xs flex items-center gap-1 transition">
+            <span>+ Part</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Fixed Solid Search & Filter Bar (Pinned Outside Scroll Area with Zero Gap) -->
+    <div id="pinnedLookupHeader" class="bg-[#0b1120] border-b border-slate-800 px-3.5 pt-2.5 pb-2.5 shrink-0 z-20 space-y-2 shadow-md">
+      <div class="bg-noc-800 border border-slate-800 rounded-2xl p-2.5 space-y-2">
+        <!-- Column Target Selector + Universal Search Input -->
+        <div class="flex items-stretch gap-1.5">
+          <select
+            id="lookupColumnSelect"
+            onchange="renderLookupCards()"
+            aria-label="Search in Column"
+            class="bg-noc-950 text-sky-300 font-bold text-[11px] px-2.5 py-2 rounded-xl border border-slate-700/90 focus:outline-none focus:border-sky-400 shrink-0 max-w-[132px]"
+          >
+            <option value="ALL">All 11 Columns</option>
+            <option value="type">Type / Series</option>
+            <option value="part">Part Number</option>
+            <option value="rate">Data Rate</option>
+            <option value="wave">Wavelength(nm)</option>
+            <option value="source">Source</option>
+            <option value="tx">TX (dBm)</option>
+            <option value="rx">RX (dBm)</option>
+            <option value="temp">Temperature</option>
+            <option value="conn">Connector</option>
+            <option value="ddm">DDM</option>
+            <option value="reach">Reach</option>
+          </select>
+
+          <div class="relative flex items-center flex-1 min-w-0">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="lookupSearchInput"
+              type="text"
+              aria-label="Search transceivers"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Search any of 11 columns: EML+APD, -24, -40°C, MPO, Cat6a, 30K..."
+              class="w-full bg-noc-900 text-white placeholder-slate-500 text-xs sm:text-sm font-mono pl-9 pr-8 py-2 rounded-xl border border-slate-700/90 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 transition"
+            />
+            <button id="lookupClearBtn" onclick="clearLookupSearch()" class="hidden absolute right-2 p-1 text-slate-400 hover:text-white rounded-lg" title="Clear">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Horizontal Category Filter Chips -->
+        <div id="categoryChipsBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="setCategoryChip('ALL')" data-cat="ALL" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 transition">ALL</button>
+          <button onclick="setCategoryChip('SFP')" data-cat="SFP" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/80 transition">SFP</button>
+          <button onclick="setCategoryChip('SFP+')" data-cat="SFP+" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/80 transition">SFP+</button>
+          <button onclick="setCategoryChip('XFP')" data-cat="XFP" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/80 transition">XFP</button>
+          <button onclick="setCategoryChip('SFP28')" data-cat="SFP28" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/80 transition">SFP28</button>
+          <button onclick="setCategoryChip('QSFP28/QSFP+')" data-cat="QSFP28/QSFP+" class="cat-chip shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/80 transition">QSFP28/QSFP+</button>
+        </div>
+      </div>
+
+      <!-- Match Summary Strip -->
+      <div class="flex items-center justify-between px-1">
+        <span id="lookupSummaryText" class="text-xs font-semibold text-slate-400">Showing 127 transceivers</span>
+        <button id="lookupResetBtn" onclick="resetLookupFilters()" class="hidden text-xs font-bold text-sky-400 hover:text-sky-300">Reset Filters</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Main Viewport -->
+    <main id="mainViewport" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-8 space-y-3 bg-[#0b1120]">
+
+      <!-- TAB 1: LOOKUP -->
+      <section id="tabLookup" class="space-y-3">
+        <div id="transceiverCardsList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- TAB 2: NOC TOOLS & SUBNET CALCULATOR -->
+      <section id="tabTools" class="hidden space-y-4">
+        <div class="bg-noc-800 border border-sky-500/40 rounded-2xl p-4 space-y-3 shadow-md">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <h2 class="text-sm font-extrabold text-white">IP Subnet & VLAN Quick Calculator</h2>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Quick presets (/24–/32) + Custom CIDR (/0–/32) & SVI CLI generator</p>
+            </div>
+            <span class="text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-md">/0 – /32</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">IPv4 Address (or IP/CIDR)</label>
+              <input id="subIpInput" type="text" value="10.254.10.1" oninput="onSubnetIpInput()" placeholder="10.254.10.1 or /22" class="w-full font-mono text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">CIDR Preset / Custom</label>
+              <div class="flex items-stretch gap-1.5">
+                <select id="subCidrSelect" onchange="onCidrPresetChange()" class="flex-1 min-w-0 font-mono text-xs font-bold bg-noc-900 text-sky-300 border border-slate-700 rounded-xl px-2 py-2 focus:outline-none focus:border-sky-400">
+                  <option value="custom" hidden>Custom (/0–/32)</option>
+                  <option value="31">/31 — P2P (RFC 3021)</option>
+                  <option value="30" selected>/30 — P2P (2 Hosts)</option>
+                  <option value="29">/29 — 6 Hosts</option>
+                  <option value="28">/28 — 14 Hosts</option>
+                  <option value="27">/27 — 30 Hosts</option>
+                  <option value="26">/26 — 62 Hosts</option>
+                  <option value="25">/25 — 126 Hosts</option>
+                  <option value="24">/24 — 254 Hosts</option>
+                  <option value="32">/32 — Loopback</option>
+                </select>
+                <div class="relative w-16 shrink-0">
+                  <span class="absolute left-2 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-slate-400 pointer-events-none">/</span>
+                  <input id="subCidrCustomInput" type="number" min="0" max="32" value="30" oninput="onCustomCidrInput()" aria-label="Custom CIDR 0 to 32" placeholder="30" class="w-full font-mono text-xs font-extrabold bg-noc-900 text-emerald-400 border border-slate-700 rounded-xl pl-4 pr-1.5 py-2 focus:outline-none focus:border-sky-400 text-center" />
+                </div>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">VLAN ID (1–4094)</label>
+              <input id="subVlanInput" type="number" min="1" max="4094" value="102" oninput="calculateSubnetAndVlan()" class="w-full font-mono text-xs font-bold bg-noc-900 text-emerald-400 border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Interface Description</label>
+              <input id="subDescInput" type="text" value="P2P_CORE_UPLINK" oninput="calculateSubnetAndVlan()" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" />
+            </div>
+          </div>
+
+          <div class="bg-noc-900 rounded-xl border border-slate-800 overflow-hidden">
+            <table class="w-full text-left border-collapse text-xs">
+              <tbody class="divide-y divide-slate-800/90 font-mono">
+                <tr><td class="px-3 py-1.5 text-[11px] font-sans font-semibold text-slate-400">Network ID</td><td id="resNetId" class="px-3 py-1.5 text-right font-bold text-white">10.254.10.0/30</td></tr>
+                <tr><td class="px-3 py-1.5 text-[11px] font-sans font-semibold text-slate-400">Subnet Mask</td><td id="resNetMask" class="px-3 py-1.5 text-right font-bold text-sky-400">255.255.255.252</td></tr>
+                <tr><td class="px-3 py-1.5 text-[11px] font-sans font-semibold text-slate-400">Wildcard Mask</td><td id="resWildcard" class="px-3 py-1.5 text-right text-slate-300">0.0.0.3</td></tr>
+                <tr><td class="px-3 py-1.5 text-[11px] font-sans font-semibold text-slate-400">Broadcast IP</td><td id="resBroadcast" class="px-3 py-1.5 text-right text-slate-300">10.254.10.3</td></tr>
+                <tr><td class="px-3 py-1.5 text-[11px] font-sans font-semibold text-slate-400">Usable Host Range</td><td id="resHostRange" class="px-3 py-1.5 text-right font-bold text-emerald-400">10.254.10.1 – 10.254.10.2 (2)</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Router / Switch SVI CLI Snippet</span>
+              <button onclick="copySviConfigSnippet()" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[11px] transition">Copy Config Snippet</button>
+            </div>
+            <pre id="sviConfigPreview" class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed"></pre>
+          </div>
+        </div>
+
+        <div class="bg-noc-800 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Multi-Vendor Optical DDM CLI Cheat Sheet</h2>
+              <p class="text-[11px] text-slate-400">Check TX/RX power, bias current, temp & transceiver DOM</p>
+            </div>
+            <span class="text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-md">CLI</span>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Select NOS / Switch Vendor</label>
+            <select id="cliVendorSelect" aria-label="Select NOS or switch vendor" onchange="renderVendorCli()" class="w-full text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-400">
+              <option value="cisco">Cisco IOS / IOS-XE / NX-OS</option>
+              <option value="huawei">Huawei VRP (S-Series / NE Routers)</option>
+              <option value="juniper">Juniper Junos (EX / QFX / MX)</option>
+              <option value="mikrotik">MikroTik RouterOS (CRS / CCR)</option>
+              <option value="zte_bdcom">ZTE / BDCOM OLT & Switch</option>
+            </select>
+          </div>
+          <pre id="vendorCliOutput" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono text-sky-300 overflow-x-auto leading-relaxed"></pre>
+          <button onclick="copyVendorCliCommands()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs transition flex items-center justify-center gap-1.5"><span>Copy CLI Commands</span></button>
+        </div>
+
+        <div class="bg-noc-800 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Live Fiber Loss & Attenuator Calculator</h2>
+              <p class="text-[11px] text-slate-400">Calculate link attenuation & prevent RX receiver burn</p>
+            </div>
+            <span class="text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md">ITU-T G.652D</span>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Transceiver Module</label>
+            <select id="lossModuleSelect" aria-label="Transceiver module for loss calculation" onchange="onLossModuleChange()" class="w-full font-mono text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-400"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Fiber Distance (km)</label><input id="lossDistInput" type="number" step="0.1" min="0" value="10" oninput="calculateFiberLoss()" class="w-full font-mono text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div><label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Attenuation (dB/km)</label><input id="lossAttenRateInput" type="number" step="0.01" min="0" value="0.35" oninput="calculateFiberLoss()" class="w-full font-mono text-xs font-bold bg-noc-900 text-sky-400 border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div><label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Fusion Splices (0.1 dB)</label><input id="lossSplicesInput" type="number" min="0" value="4" oninput="calculateFiberLoss()" class="w-full font-mono text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div><label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Connectors (0.3 dB)</label><input id="lossConnsInput" type="number" min="0" value="2" oninput="calculateFiberLoss()" class="w-full font-mono text-xs font-bold bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+          </div>
+          <div id="lossDiagnosticBox" class="bg-noc-900 border border-emerald-500/50 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between"><span class="text-[11px] font-semibold text-slate-400">Total Link Attenuation:</span><span id="lossTotalVal" class="font-mono text-sm font-extrabold text-white">4.50 dB</span></div>
+            <div class="flex items-center justify-between"><span class="text-[11px] font-semibold text-slate-400">Expected RX Power Range:</span><span id="lossExpectedRxVal" class="font-mono text-sm font-extrabold text-sky-400">-11.00 to -5.00 dBm</span></div>
+            <div id="lossVerdictBanner" class="p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">OPTIMAL</div>
+          </div>
+        </div>
+
+        <div class="bg-noc-800 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">DWDM ITU-T C-Band Channel Lookup</h2>
+              <p class="text-[11px] text-slate-400">100GHz Grid (C17–C61) for DWDM SFP, SFP+, XFP & SFP28</p>
+            </div>
+            <span class="text-[10px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-md">C17–C61</span>
+          </div>
+          <input id="dwdmFilterInput" type="text" aria-label="Filter DWDM channel" oninput="renderDwdmTable()" placeholder="Filter channel (e.g. C21, 192.10, 1560.61)..." class="w-full font-mono text-xs bg-noc-900 text-white placeholder-slate-500 border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" />
+          <div class="bg-noc-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="grid grid-cols-3 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-2 border-b border-slate-800"><span>ITU Channel</span><span>Frequency (THz)</span><span class="text-right">Wavelength (nm)</span></div>
+            <div id="dwdmTableRows" class="divide-y divide-slate-800/80 max-h-60 overflow-y-auto"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: COMPARE -->
+      <section id="tabCompare" class="hidden space-y-3">
+        <div class="bg-noc-800 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div><h2 class="text-sm font-extrabold text-white">Side-by-Side Comparison</h2><p class="text-[11px] text-slate-400">Compare up to 3 transceiver modules simultaneously</p></div>
+            <button onclick="clearCompareModules()" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-bold transition">Clear</button>
+          </div>
+          <div class="flex gap-1.5">
+            <select id="comparePickerSelect" aria-label="Select module to compare" class="flex-1 font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-2.5 py-2 focus:outline-none focus:border-sky-400"></select>
+            <button onclick="addFromComparePicker()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shrink-0 transition">+ Add</button>
+          </div>
+        </div>
+        <div id="compareTableWrapper"></div>
+      </section>
+
+      <!-- TAB 4: FIELD LOG -->
+      <section id="tabFieldLog" class="hidden space-y-3">
+        <div class="hidden print-report-header border-b-2 border-slate-800 pb-2 mb-3">
+          <h1 class="text-lg font-extrabold">OptiSpec Pro v4 NOC — POP & Port Mapping Report</h1>
+          <p id="printDateText" class="text-xs text-slate-600"></p>
+        </div>
+        <div class="no-print bg-noc-800 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+          <div><h2 class="text-sm font-extrabold text-white">POP & Port Mapping Log</h2><p class="text-[11px] text-slate-400">Log field SFP deployments, S/N, RX dBm & site photos</p></div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="exportFieldLogsCsv()" class="px-2.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 font-bold text-xs transition">Export CSV</button>
+            <button onclick="printFieldLogsPdf()" class="px-2.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs transition">PDF / Print</button>
+          </div>
+        </div>
+        <form onsubmit="savePopFieldLog(event)" class="no-print bg-noc-800 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">POP / Site Name *</label><input required id="fieldPopName" type="text" placeholder="e.g. Dhaka-CORE-POP1" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Switch / OLT Port *</label><input required id="fieldPortName" type="text" placeholder="e.g. Te1/0/48 or PON-1/2" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div class="col-span-2"><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Installed Module Part *</label><select id="fieldPartSelect" aria-label="Installed module part" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400"></select></div>
+            <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Serial Number (S/N)</label><input id="fieldSerialInput" type="text" placeholder="e.g. 6C26041982" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+            <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Measured RX (dBm)</label><input id="fieldRxInput" type="text" placeholder="e.g. -11.4" class="w-full font-mono text-xs bg-noc-900 text-emerald-400 border border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-400" /></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="flex-1 py-2 px-3 rounded-xl bg-noc-900 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 text-center cursor-pointer transition">
+              <span id="fieldPhotoStatus">📷 Attach / Snap Port Photo</span>
+              <input type="file" accept="image/*" onchange="processFieldPhoto(event)" class="hidden" />
+            </label>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition shrink-0">Save Log</button>
+          </div>
+        </form>
+        <div id="savedFieldLogsList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- TAB 5: CATALOG EXPORT -->
+      <section id="tabCatalog" class="hidden space-y-3">
+        <div class="bg-noc-800 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <h2 class="text-sm font-extrabold text-white">Full <span id="catalogCountText">127</span>-Model Transceiver Catalog Export</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Export all optical & copper transceiver specs to CSV (Excel) or JSON</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="downloadFullCatalog('csv')" class="py-2.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-bold text-xs transition">
+              Export Catalog CSV
+            </button>
+            <button onclick="downloadFullCatalog('json')" class="py-2.5 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-bold text-xs transition">
+              Export Catalog JSON
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TOP-LEFT SLIDE-OUT NAVIGATION DRAWER -->
+    <div id="navDrawerOverlay" onclick="if(event.target===this)closeNavDrawer()" class="hidden absolute inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex">
+      <aside class="w-72 max-w-[82%] h-full bg-noc-950 border-r border-slate-800 flex flex-col justify-between animate-slide-right shadow-2xl">
+        <div class="p-4 space-y-4 overflow-y-auto">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-sm font-extrabold text-white leading-none">OptiSpec <span class="text-sky-400">Pro</span></h2>
+                <span class="text-[10px] font-mono text-emerald-400">v4 NOC Suite</span>
+              </div>
+            </div>
+            <button onclick="closeNavDrawer()" aria-label="Close Menu" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
+          </div>
+
+          <nav class="space-y-1.5">
+            <button onclick="selectDrawerTab('Lookup')" data-nav="Lookup" class="nav-tab-btn w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 font-bold text-xs transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                <span>Lookup (11-Column Search)</span>
+              </span>
+              <span class="nav-active-pill w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            </button>
+
+            <button onclick="selectDrawerTab('Tools')" data-nav="Tools" class="nav-tab-btn w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-slate-300 hover:bg-slate-900 border border-transparent font-semibold text-xs transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+                <span>NOC Tools & Subnet Calc</span>
+              </span>
+              <span class="nav-active-pill hidden w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            </button>
+
+            <button onclick="selectDrawerTab('Compare')" data-nav="Compare" class="nav-tab-btn w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-slate-300 hover:bg-slate-900 border border-transparent font-semibold text-xs transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" /></svg>
+                <span>Side-by-Side Compare</span>
+              </span>
+              <span id="compareNavCount" class="hidden px-2 py-0.5 rounded-full bg-sky-500 text-slate-950 font-mono font-extrabold text-[10px]">0</span>
+            </button>
+
+            <button onclick="selectDrawerTab('FieldLog')" data-nav="FieldLog" class="nav-tab-btn w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-slate-300 hover:bg-slate-900 border border-transparent font-semibold text-xs transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                <span>POP & Port Field Log</span>
+              </span>
+              <span class="nav-active-pill hidden w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            </button>
+
+            <button onclick="selectDrawerTab('Catalog')" data-nav="Catalog" class="nav-tab-btn w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-slate-300 hover:bg-slate-900 border border-transparent font-semibold text-xs transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" /></svg>
+                <span>Catalog</span>
+              </span>
+              <span class="nav-active-pill hidden w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="p-3.5 border-t border-slate-800/90 bg-noc-900/70">
+          <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Offline Database</span>
+            <span class="font-mono font-bold text-emerald-400">100% Ready</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- DATASHEET DETAIL MODAL -->
+    <div id="datasheetModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex flex-col justify-end">
+      <div class="bg-noc-800 border-t border-slate-700 rounded-t-3xl max-h-[90%] flex flex-col overflow-hidden animate-slide-up shadow-2xl">
+        <div class="px-5 pt-3 pb-3 border-b border-slate-700/80 bg-slate-900/90 shrink-0">
+          <div class="w-10 h-1 bg-slate-600 rounded-full mx-auto mb-2.5"></div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div id="dsTypeBadges" class="flex items-center gap-1.5 flex-wrap mb-1"></div>
+              <h2 id="dsPartTitle" class="text-xl font-mono font-extrabold text-white tracking-tight"></h2>
+            </div>
+            <button onclick="closeDatasheetModal()" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-3">
+            <button onclick="dsSendToCompare()" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-400 font-bold text-xs transition">+ Compare</button>
+            <button onclick="dsSendToLossCalc()" class="py-2 px-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs transition">Loss Calc</button>
+            <button onclick="dsCopySpecText()" class="py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 font-bold text-xs transition">Copy Spec</button>
+          </div>
+        </div>
+
+        <div class="p-4 overflow-y-auto space-y-3.5">
+          <div id="dsBudgetBanner" class="p-3.5 rounded-2xl bg-gradient-to-r from-sky-500/15 to-emerald-500/15 border border-sky-500/30 flex items-center justify-between">
+            <div>
+              <span class="text-xs font-extrabold text-white block">Optical Link Budget (Guaranteed)</span>
+              <span id="dsBudgetFormula" class="text-[11px] font-mono text-slate-400"></span>
+            </div>
+            <div class="text-right">
+              <span id="dsBudgetValue" class="text-lg font-mono font-extrabold text-emerald-400"></span>
+              <span class="block text-[9px] font-bold uppercase text-slate-400">Min Margin</span>
+            </div>
+          </div>
+          <div id="dsSpecsGrid" class="grid grid-cols-2 gap-2"></div>
+          <div id="dsBidiPairSection" class="hidden space-y-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Compatible BIDI Opposite-End Pair</span>
+            <div id="dsBidiPairCard"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNIVERSAL CAMERA / QR / BARCODE / OCR SCANNER MODAL -->
+    <div id="scannerModal" class="hidden absolute inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-noc-800 border border-slate-700 rounded-3xl p-4 space-y-3.5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400">Dual Camera / Photo Barcode Scanner</h3>
+          </div>
+          <button onclick="closeScannerModal()" class="p-1.5 rounded-full bg-slate-700 text-slate-300 hover:text-white">✕</button>
+        </div>
+
+        <div class="relative h-44 bg-slate-950 rounded-2xl border-2 border-sky-500/50 overflow-hidden flex items-center justify-center">
+          <video id="liveScannerVideo" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+          <canvas id="scannerWorkCanvas" class="hidden"></canvas>
+          <div id="scannerIdleState" class="text-center px-4 space-y-1">
+            <p id="scannerHintText" class="text-xs font-mono text-slate-300">Start Live Camera or Snap Module Label Photo</p>
+            <p class="text-[10px] font-mono text-emerald-400">Universal Engine: Barcode + QR + Label OCR Ready</p>
+          </div>
+          <div class="scan-laser absolute left-4 right-4 h-0.5 bg-sky-400 shadow-[0_0_12px_#38bdf8] pointer-events-none"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="startLiveBarcodeCamera()" class="py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs transition">
+            Start Live Camera
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs text-center cursor-pointer transition border border-slate-600">
+            Snap / Photo Scan
+            <input type="file" accept="image/*" onchange="handlePhotoBarcodeScan(event)" class="hidden" />
+          </label>
+        </div>
+
+        <div class="pt-1 border-t border-slate-700/80 space-y-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Quick Test Lookup:</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="triggerQuickScanTest('6C-WDM-0220AD')" class="py-2 px-2 rounded-xl bg-noc-900 hover:bg-slate-700 border border-slate-700 font-mono text-[11px] font-bold text-emerald-400 transition">Test: 6C-WDM-0220AD</button>
+            <button onclick="triggerQuickScanTest('6C-SFP+-LR')" class="py-2 px-2 rounded-xl bg-noc-900 hover:bg-slate-700 border border-slate-700 font-mono text-[11px] font-bold text-sky-400 transition">Test: 6C-SFP+-LR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- + PART CUSTOM MODULE MODAL -->
+    <div id="addPartModal" class="hidden absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <form onsubmit="saveNewCustomPart(event)" class="w-full max-w-sm bg-noc-800 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+          <h3 class="text-sm font-extrabold text-white">Add Custom Transceiver Part</h3>
+          <button type="button" onclick="closeAddPartModal()" class="p-1.5 rounded-full bg-slate-700 text-slate-300">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="col-span-2"><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Part Number *</label><input required name="part" type="text" placeholder="e.g. 6C-SFP+-LR-IND" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Category *</label><select name="mainType" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-2.5 py-2"><option value="SFP">SFP</option><option value="SFP+">SFP+</option><option value="XFP">XFP</option><option value="SFP28">SFP28</option><option value="QSFP28/QSFP+">QSFP28/QSFP+</option></select></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Sub-Series *</label><input required name="subType" type="text" placeholder="e.g. 10G SFP+" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Rate *</label><input required name="rate" type="text" placeholder="e.g. 10G" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Wavelength *</label><input required name="wave" type="text" placeholder="e.g. 1310" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">TX (dBm)</label><input name="tx" type="text" placeholder="-6.5~-0.5" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">RX (dBm)</label><input name="rx" type="text" placeholder="-14.4" class="w-full font-mono text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Reach *</label><input required name="reach" type="text" placeholder="e.g. 10km" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+          <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Connector</label><input name="conn" type="text" value="LC" class="w-full text-xs bg-noc-900 text-white border border-slate-700 rounded-xl px-3 py-2" /></div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">Save Part to Offline Catalog</button>
+      </form>
+    </div>
+
+    <div id="appToast" class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-950 text-sky-300 border border-sky-500/40 text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl max-w-[92%] text-center"><span id="appToastMsg">Copied</span></div>
+  </div>
+  <textarea id="copyHelperArea" class="sr-only" aria-hidden="true"></textarea>
+
+  <script src="script.js"></script>
+</body>
+</html>
