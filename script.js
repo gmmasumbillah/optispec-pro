@@ -174,6 +174,7 @@ let activeDatasheetId = null;
 let pendingFieldPhoto = null;
 let activeVideoStream = null;
 let barcodeTimer = null;
+let lastScanNoMatch = null; // scanned part text that had no catalog match
 
 function openNavDrawer() { document.getElementById('navDrawerOverlay').classList.remove('hidden'); }
 function closeNavDrawer() { document.getElementById('navDrawerOverlay').classList.add('hidden'); }
@@ -278,6 +279,7 @@ function setCategoryChip(cat) {
 }
 
 function clearLookupSearch() {
+  lastScanNoMatch = null;
   document.getElementById('lookupSearchInput').value = '';
   document.getElementById('lookupClearBtn').classList.add('hidden');
   renderLookupCards();
@@ -312,7 +314,13 @@ function renderLookupCards() {
 
   const listEl = document.getElementById('transceiverCardsList');
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="bg-noc-800 border border-slate-800 rounded-2xl p-8 text-center space-y-2"><p class="text-sm font-bold text-white">No Matching Transceivers</p><p class="text-xs text-slate-400">Try searching across All 11 Columns or reset filters.</p><button onclick="resetLookupFilters()" class="mt-2 px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">Reset Filters</button></div>`;
+    const fromScan = lastScanNoMatch && rawQuery.toUpperCase() === lastScanNoMatch.toUpperCase();
+    const heading = fromScan ? 'Not in Catalog' : 'No Matching Transceivers';
+    const sub = fromScan
+      ? `Scanned part <span class="font-mono font-bold text-amber-300">${escapeHtml(lastScanNoMatch)}</span> is not in the catalog yet. Add it once and it will be saved on this device.`
+      : 'Try searching across All 11 Columns, reset filters, or add this part to the catalog.';
+    const addLabel = rawQuery ? `+ Add This Part` : '+ Add a Part';
+    listEl.innerHTML = `<div class="bg-noc-800 border ${fromScan ? 'border-amber-500/40' : 'border-slate-800'} rounded-2xl p-8 text-center space-y-2"><p class="text-sm font-bold text-white">${heading}</p><p class="text-xs text-slate-400">${sub}</p><div class="flex flex-wrap items-center justify-center gap-2 pt-2"><button onclick="addPartFromSearch()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs transition">${addLabel}</button><button onclick="resetLookupFilters()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-extrabold text-xs transition">Reset Filters</button></div></div>`;
     return;
   }
 
@@ -678,7 +686,43 @@ function downloadFullCatalog(format) {
   }
 }
 
-function openAddPartModal() { document.getElementById('addPartModal').classList.remove('hidden'); }
+function openAddPartModal(prefillPart) {
+  document.getElementById('addPartModal').classList.remove('hidden');
+  if (prefillPart) prefillAddPartForm(prefillPart);
+}
+
+function addPartFromSearch() {
+  const q = (lastScanNoMatch || document.getElementById('lookupSearchInput').value || '').trim();
+  openAddPartModal(q || null);
+}
+
+// Prefill the + Part form from a scanned/searched part number, guessing
+// category/rate/wavelength/reach from common naming (LR/SR/ER/ZR/LR4...).
+// Guesses are only starting points — the user checks before saving.
+function prefillAddPartForm(partText) {
+  const form = document.querySelector('#addPartModal form');
+  if (!form) return;
+  const part = String(partText).trim().toUpperCase();
+  const set = (name, val) => { const el = form.elements[name]; if (el && val) el.value = val; };
+  set('part', part);
+  let mainType = '', subType = '', rate = '', wave = '', reach = '';
+  if (part.includes('QSFP28')) { mainType = 'QSFP28/QSFP+'; subType = '100G QSFP28'; rate = '100G'; }
+  else if (part.includes('QSFP')) { mainType = 'QSFP28/QSFP+'; subType = '40G QSFP+'; rate = '40G'; }
+  else if (part.includes('SFP28')) { mainType = 'SFP28'; subType = '25G SFP28'; rate = '25G'; }
+  else if (part.includes('SFP+')) { mainType = 'SFP+'; subType = '10G SFP+'; rate = '10G'; }
+  else if (part.includes('XFP')) { mainType = 'XFP'; subType = '10G XFP'; rate = '10G'; }
+  else if (part.includes('SFP')) { mainType = 'SFP'; subType = '1G SFP'; rate = '1G'; }
+  if (/LR4/.test(part)) { wave = '1295~1310'; reach = '10km'; }
+  else if (/ER4/.test(part)) { wave = '1295~1310'; reach = '40km'; }
+  else if (/(^|-)ZR/.test(part)) { wave = '1550'; reach = '80km'; }
+  else if (/(^|-)ER/.test(part)) { wave = '1550'; reach = '40km'; }
+  else if (/(^|-)LR/.test(part)) { wave = '1310'; reach = '10km'; }
+  else if (/(^|-)SR/.test(part)) { wave = '850'; reach = '300m'; }
+  set('mainType', mainType); set('subType', subType); set('rate', rate);
+  set('wave', wave); set('reach', reach);
+  const partInput = form.elements['part'];
+  if (partInput) partInput.focus();
+}
 function closeAddPartModal() { document.getElementById('addPartModal').classList.add('hidden'); }
 
 function saveNewCustomPart(e) {
@@ -695,6 +739,7 @@ function saveNewCustomPart(e) {
   safeWriteStorage('optispec_v4_custom', customParts);
   catalog = [...customParts, ...BASE_TRANSCEIVERS];
   syncSelectDropdowns(); updateHeaderAndNavCounts(); e.target.reset(); closeAddPartModal();
+  lastScanNoMatch = null;
   switchMainTab('Lookup'); setCategoryChip('ALL');
   document.getElementById('lookupSearchInput').value = item.part;
   document.getElementById('lookupClearBtn').classList.remove('hidden');
@@ -728,9 +773,28 @@ function editDistance(a, b) {
   return row[b.length];
 }
 
+// Tokens that are never part numbers: dates printed on labels, pure
+// numbers/serials, wavelengths, specs, MAC/IP addresses, field labels.
+function isNoiseToken(tok) {
+  const t = tok.replace(/[^A-Z0-9\-\+\.\/]/g, '');
+  if (!t) return true;
+  if (/^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}$/.test(t)) return true;        // 2026-12-28
+  if (/^\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}$/.test(t)) return true;      // 28/12/2026, 12-28-26
+  if (/^\d{1,2}[-\/.]\d{4}$/.test(t)) return true;                       // 12/2026
+  if (/^(19|20)\d{2}$/.test(t)) return true;                               // bare year
+  if (!/[A-Z]/.test(t)) return true;                                        // pure number/punct (serials, dates)
+  if (/^(850|1270|1290|1310|1330|1490|1550|1577)(NM)?$/.test(t)) return true; // wavelength alone
+  if (/^\d+(\.\d+)?(NM|KM|M|G|GBPS|DBM|DB|V|MA|C|W)$/.test(t)) return true; // spec values
+  if (/^([0-9A-F]{2}[-:]){5}[0-9A-F]{2}$/.test(t)) return true;            // MAC address
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return true;                     // IP address
+  if (['SN', 'S/N', 'PN', 'P/N', 'MODEL', 'DATE', 'MADE', 'CHINA', 'CLASS', 'LASER', 'ROHS', 'CE', 'FC'].includes(t)) return true;
+  return false;
+}
+
 function extractPartNumberFromRawText(rawText) {
   if (!rawText) return null;
-  const tokens = rawText.toUpperCase().replace(/[^A-Z0-9\-\+\.\/]/g, ' ').split(/\s+/).filter(Boolean);
+  const tokens = rawText.toUpperCase().replace(/[^A-Z0-9\-\+\.\/]/g, ' ').split(/\s+/).filter(Boolean)
+    .filter(t => !isNoiseToken(t));
   for (const tok of tokens) {
     const cleanTok = tok.replace(/[^A-Z0-9\-\+]/g, '');
     if (cleanTok.length < 4) continue;
@@ -755,7 +819,21 @@ function extractPartNumberFromRawText(rawText) {
     }
     if (best) return best.part;
   }
-  return tokens.find(t => t.length >= 6 && /[0-9]/.test(t) && t.includes('-')) || null;
+  // No catalog match: return the most part-number-shaped token (if any) so
+  // the caller can offer "Add this part" instead of searching label noise.
+  let bestTok = null, bestScore = 0;
+  for (const tok of tokens) {
+    const t = tok.replace(/[^A-Z0-9\-\+]/g, '');
+    if (t.length < 6 || !/[A-Z]/.test(t) || !/[0-9]/.test(t)) continue;
+    if (!t.includes('-') && !/(QSFP|SFP|XFP)/.test(t)) continue; // serials have no hyphen/keyword
+    let score = 0;
+    if (/(QSFP28|QSFP|SFP28|SFP\+|SFP|XFP)/.test(t)) score += 5;
+    if (/^[A-Z0-9]{2,4}-/.test(t)) score += 3;   // brand prefix like 6C-
+    if (t.includes('-')) score += 2;
+    if (t.includes('+')) score += 1;
+    if (score > bestScore) { bestScore = score; bestTok = t; }
+  }
+  return bestTok;
 }
 
 async function decodeFrameWithUniversalEngines(sourceCanvasOrVideo, width, height) {
@@ -809,8 +887,9 @@ async function startLiveBarcodeCamera() {
       try {
         const rawCode = await decodeFrameWithUniversalEngines(video, video.videoWidth || 640, video.videoHeight || 480);
         if (rawCode) {
-          const matchedPart = extractPartNumberFromRawText(rawCode) || rawCode;
-          closeScannerModal(); triggerQuickScanTest(matchedPart);
+          const matchedPart = extractPartNumberFromRawText(rawCode);
+          if (matchedPart) { closeScannerModal(); triggerQuickScanTest(matchedPart); }
+          else hint.textContent = 'Code read, but no part number in it. Try the label photo scan.';
         }
       } finally {
         decoding = false;
@@ -845,8 +924,9 @@ async function handlePhotoBarcodeScan(e) {
 
     const decodedBarcode = await decodeFrameWithUniversalEngines(canvas, w, h);
     if (decodedBarcode) {
-      closeScannerModal(); triggerQuickScanTest(extractPartNumberFromRawText(decodedBarcode) || decodedBarcode);
-      return;
+      const barcodePart = extractPartNumberFromRawText(decodedBarcode);
+      if (barcodePart) { closeScannerModal(); triggerQuickScanTest(barcodePart); return; }
+      // Barcode held only a serial/date — fall through to OCR label reading.
     }
     if (window.Tesseract && typeof Tesseract.recognize === 'function') {
       const ocrRes = await Tesseract.recognize(canvas, 'eng');
@@ -865,14 +945,15 @@ async function handlePhotoBarcodeScan(e) {
 }
 
 function triggerQuickScanTest(partCode) {
-  closeScannerModal(); switchMainTab('Lookup'); setCategoryChip('ALL');
+  closeScannerModal(); switchMainTab('Lookup');
+  const exact = catalog.find(m => m.part.toLowerCase() === partCode.toLowerCase());
+  lastScanNoMatch = exact ? null : partCode;
   const inp = document.getElementById('lookupSearchInput');
   inp.value = partCode;
   document.getElementById('lookupClearBtn').classList.remove('hidden');
-  renderLookupCards();
-  const exact = catalog.find(m => m.part.toLowerCase() === partCode.toLowerCase());
-  if (exact) openDatasheetModal(exact.id);
-  showAppToast(`Scanned: ${partCode}`);
+  setCategoryChip('ALL'); // renders the list (incl. Not in Catalog state)
+  if (exact) { openDatasheetModal(exact.id); showAppToast(`Scanned: ${partCode}`); }
+  else showAppToast(`Not in catalog: ${partCode} — tap Add This Part`);
 }
 
 function copyToClipboard(text) {
@@ -931,7 +1012,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('lookupSearchInput').addEventListener('input', renderLookupCards);
+  document.getElementById('lookupSearchInput').addEventListener('input', (e) => {
+    if (!lastScanNoMatch || e.target.value.trim().toUpperCase() !== lastScanNoMatch.toUpperCase()) lastScanNoMatch = null;
+    renderLookupCards();
+  });
   updateHeaderAndNavCounts();
   syncSelectDropdowns();
   renderLookupCards();
